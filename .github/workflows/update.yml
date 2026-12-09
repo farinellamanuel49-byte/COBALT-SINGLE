@@ -1,0 +1,44 @@
+name: Converti Cookies e Aggiorna Render
+
+on:
+  push:
+    paths:
+      - 'www.youtube.com_cookies.txt'
+      - 'cookies.txt'
+
+permissions:
+  contents: write
+
+jobs:
+  convert-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Converti Netscape TXT in Cobalt JSON
+        run: |
+          python3 -c '
+          import json, glob
+          files = glob.glob("*cookies.txt")
+          pairs = []
+          with open(files[0], "r", encoding="utf-8") as f:
+              for line in f:
+                  line = line.strip()
+                  if not line or line.startswith("#"): continue
+                  parts = line.split("\t")
+                  if len(parts) >= 7 and "youtube.com" in parts[0]:
+                      pairs.append(f"{parts[5]}={parts[6]}")
+          with open("cookies.json", "w", encoding="utf-8") as out:
+              json.dump({"youtube": ["; ".join(pairs)]}, out, indent=2)
+          '
+
+      - name: Salva cookies.json su GitHub
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@https://github.com"
+          git add cookies.json
+          git commit -m "Aggiornamento cookies.json" || exit 0
+          git push
+
+      - name: Riavvia servizio su Render
+        run: curl -X POST "${{ secrets.RENDER_DEPLOY_HOOK }}"
